@@ -88,10 +88,16 @@
     .kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
     .kpi-card { padding: 20px; min-height: 150px; }
     .kpi-card h3 { margin: 0 0 14px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); }
-    .kpi-row { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); }
-    .kpi-row:last-child { border-bottom: 0; }
-    .kpi-row span { font-size: 14px; color: var(--muted); }
-    .kpi-row strong { font-size: 22px; letter-spacing: -0.02em; }
+    .kpi-city { padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .kpi-city:last-child { border-bottom: 0; }
+    .kpi-city-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+    .kpi-city-head span { font-size: 13px; color: var(--muted); }
+    .kpi-city-head strong { font-size: 21px; letter-spacing: -0.02em; }
+    .kpi-deltas { display: flex; gap: 10px; margin-top: 5px; }
+    .delta { font-size: 12px; font-weight: 700; }
+    .delta.up { color: #2e9e6b; }
+    .delta.down { color: #d1495b; }
+    .delta.flat { color: var(--muted); }
     .section { margin-bottom: 22px; }
     .section-head { margin-bottom: 12px; }
     .section-head h2 { margin: 0 0 4px; font-size: 20px; letter-spacing: -0.02em; }
@@ -189,6 +195,36 @@
       return new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(v);
     }
 
+    function fmtQuarter(q) {
+      const m = /^(\d{4})Q([1-4])$/.exec(q || "");
+      return m ? `Q${m[2]}/${m[1]}` : q;
+    }
+
+    function deltaClass(v) {
+      if (v === null || v === undefined || !Number.isFinite(v)) return "flat";
+      return v > 0 ? "up" : (v < 0 ? "down" : "flat");
+    }
+
+    function pct(v) {
+      if (v === null || v === undefined || !Number.isFinite(v)) return "-";
+      const sign = v > 0 ? "+" : "";
+      return sign + Number(v).toFixed(1) + "%";
+    }
+
+    function kpiDelta(metric, city) {
+      const idx = D.quarters.indexOf(state.quarter);
+      const cur = D.kpi[state.quarter]?.[city]?.[metric];
+      const prev = D.quarters[idx - 1] ? D.kpi[D.quarters[idx - 1]]?.[city]?.[metric] : null;
+      const yoy = D.quarters[idx - 4] ? D.kpi[D.quarters[idx - 4]]?.[city]?.[metric] : null;
+      const calc = (c, p) => {
+        if (c === null || c === undefined || p === null || p === undefined) return null;
+        const cn = Number(c), pn = Number(p);
+        if (!Number.isFinite(cn) || !Number.isFinite(pn) || pn === 0) return null;
+        return (cn - pn) / pn * 100;
+      };
+      return { qoq: calc(cur, prev), yoy: calc(cur, yoy) };
+    }
+
     function color(region) {
       return D.region_colors[region] || "#8a97a3";
     }
@@ -272,7 +308,7 @@
     function renderQuarterSelect() {
       const select = document.getElementById("quarterSelect");
       select.innerHTML = D.quarters
-        .map((quarter) => `<option value="${quarter}">${quarter}</option>`)
+        .map((quarter) => `<option value="${quarter}">${fmtQuarter(quarter)}</option>`)
         .join("");
       select.value = state.quarter;
       select.onchange = () => {
@@ -294,19 +330,26 @@
       metrics.forEach(([key, label, isPrice]) => {
         const card = document.createElement("article");
         card.className = "panel kpi-card";
-        card.innerHTML =
-          `<h3>${label}</h3>` +
-          D.markets.map((city) => {
-            const v = D.kpi[q]?.[city]?.[key];
-            return `<div class="kpi-row"><span>${cityLabels[city]}</span><strong>${fmt(v)}${isPrice && v !== null && v !== undefined ? " ₫/m²" : ""}</strong></div>`;
-          }).join("");
+        let body = "";
+        D.markets.forEach((city) => {
+          const v = D.kpi[q]?.[city]?.[key];
+          const d = kpiDelta(key, city);
+          body +=
+            `<div class="kpi-city">` +
+            `<div class="kpi-city-head"><span>${cityLabels[city]}</span><strong>${fmt(v)}${isPrice && v !== null && v !== undefined ? " ₫/m²" : ""}</strong></div>` +
+            `<div class="kpi-deltas">` +
+            `<span class="delta ${deltaClass(d.qoq)}">QoQ ${pct(d.qoq)}</span>` +
+            `<span class="delta ${deltaClass(d.yoy)}">YoY ${pct(d.yoy)}</span>` +
+            `</div></div>`;
+        });
+        card.innerHTML = `<h3>${label}</h3>` + body;
         host.appendChild(card);
       });
     }
 
     function renderMain() {
       const series = D.line_series[state.market][state.scope];
-      const labels = D.quarters;
+      const labels = D.quarters.map(fmtQuarter);
       document.getElementById("mainNote").textContent =
         `${cityLabels[state.market]} / ${state.scope === "Total" ? "Tổng" : state.scope}`;
       makeChart("mainChart", {
@@ -379,7 +422,7 @@
 
     function renderRegionCharts() {
       document.getElementById("regionNote").textContent =
-        `${cityLabels[state.market]} / ${state.quarter}`;
+        `${cityLabels[state.market]} / ${fmtQuarter(state.quarter)}`;
       horizontalBar("launchByRegion", "new_launched");
       horizontalBar("soldByRegion", "new_sold");
     }
@@ -398,7 +441,7 @@
       }));
       makeChart("priceTrend", {
         type: "line",
-        data: { labels: D.quarters, datasets },
+        data: { labels: D.quarters.map(fmtQuarter), datasets },
         options: lineOptions("VND/m²", true),
       });
     }
