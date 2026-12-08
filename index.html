@@ -197,8 +197,6 @@
               <tr>
                 <th>Tên dự án</th>
                 <th>Khu vực</th>
-                <th>Số mở bán mới</th>
-                <th>Giá (VND/m²)</th>
                 <th>Chủ đầu tư</th>
               </tr>
             </thead>
@@ -495,7 +493,7 @@
         (state.scope === "Total" ? "" : ` / ${state.scope}`);
 
       if (!rows.length) {
-        body.innerHTML = `<tr><td colspan="5">Không có dự án mở mới trong quý này.</td></tr>`;
+        body.innerHTML = `<tr><td colspan="3">Không có dự án mở mới trong quý này.</td></tr>`;
         return;
       }
 
@@ -504,8 +502,6 @@
         tr.innerHTML =
           `<td><strong>${p.project_name}</strong></td>` +
           `<td>${p.segment}</td>` +
-          `<td>${fmt(p.new_launched)}</td>` +
-          `<td>${p.price != null ? fmt(p.price) + " ₫/m²" : "-"}</td>` +
           `<td>${p.developer || "-"}</td>`;
         body.appendChild(tr);
       });
