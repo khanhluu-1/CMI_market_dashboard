@@ -112,6 +112,8 @@
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
     th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; }
     th { position: sticky; top: 0; background: #f2f8fd; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.06em; }
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable:hover { color: var(--navy); }
     td strong { font-size: 14px; }
     @media (max-width: 900px) {
       .hero, .kpi-grid, .two-col { grid-template-columns: 1fr; }
@@ -195,9 +197,9 @@
           <table>
             <thead>
               <tr>
-                <th>Tên dự án</th>
-                <th>Khu vực</th>
-                <th>Chủ đầu tư</th>
+                <th class="sortable" data-sort-key="project_name">Tên dự án</th>
+                <th class="sortable" data-sort-key="segment">Khu vực</th>
+                <th class="sortable" data-sort-key="developer">Chủ đầu tư</th>
               </tr>
             </thead>
             <tbody id="newProjectsBody"></tbody>
@@ -215,6 +217,7 @@
       scope: "Total",
       quarter: D.quarters[D.quarters.length - 1],
     };
+    const projectSort = { key: "project_name", dir: "asc" };
     const charts = {};
 
     function fmt(v) {
@@ -476,6 +479,37 @@
       });
     }
 
+    function projectSortValue(p, key) {
+      if (key === "segment") return String(p.segment || "").toLowerCase();
+      if (key === "developer") return String(p.developer || "").toLowerCase();
+      return String(p.project_name || "").toLowerCase();
+    }
+
+    function renderProjectSortHeaders() {
+      const labels = { project_name: "Tên dự án", segment: "Khu vực", developer: "Chủ đầu tư" };
+      document.querySelectorAll("th[data-sort-key]").forEach((th) => {
+        const key = th.dataset.sortKey;
+        const arrow = projectSort.key === key ? (projectSort.dir === "asc" ? " ▲" : " ▼") : "";
+        th.textContent = (labels[key] || key) + arrow;
+      });
+    }
+
+    function bindProjectSort() {
+      document.querySelectorAll("th[data-sort-key]").forEach((th) => {
+        th.addEventListener("click", () => {
+          const key = th.dataset.sortKey;
+          if (projectSort.key === key) {
+            projectSort.dir = projectSort.dir === "asc" ? "desc" : "asc";
+          } else {
+            projectSort.key = key;
+            projectSort.dir = "asc";
+          }
+          renderProjectSortHeaders();
+          renderNewProjects();
+        });
+      });
+    }
+
     function renderNewProjects() {
       const body = document.getElementById("newProjectsBody");
       body.innerHTML = "";
@@ -486,7 +520,12 @@
             p.quarter === state.quarter &&
             (state.scope === "Total" || p.segment === state.scope)
         )
-        .sort((a, b) => (b.new_launched ?? 0) - (a.new_launched ?? 0));
+        .sort((a, b) => {
+          const av = projectSortValue(a, projectSort.key);
+          const bv = projectSortValue(b, projectSort.key);
+          const cmp = av < bv ? -1 : av > bv ? 1 : 0;
+          return projectSort.dir === "asc" ? cmp : -cmp;
+        });
 
       document.getElementById("newProjectsNote").textContent =
         `${cityLabels[state.market]} / ${fmtQuarter(state.quarter)}` +
@@ -514,6 +553,8 @@
     renderMain();
     renderRegionCharts();
     renderPriceTrend();
+    renderProjectSortHeaders();
+    bindProjectSort();
     renderNewProjects();
   </script>
 </body>
